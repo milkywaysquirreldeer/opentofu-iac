@@ -192,9 +192,8 @@ resource "aws_key_pair" "deployer" {
 resource "aws_launch_template" "websvc" {
   name                   = "websvc"
   instance_type          = "t3.nano"
-  image_id               = data.aws_ssm_parameter.al2023_ami.insecure_value
+  image_id               = var.ec2_ami_id
   ebs_optimized          = true
-  user_data              = filebase64("${path.root}/files/ec2-user-data.sh")
   update_default_version = true
   vpc_security_group_ids = [module.websvc_web_security_group.id]
 

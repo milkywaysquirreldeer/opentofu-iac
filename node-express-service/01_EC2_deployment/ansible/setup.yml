@@ -1,4 +1,4 @@
-- name: Install Node.js with NVM
+- name: Install Node.js with nvm
   hosts: ec2_host
   become: true
   vars:
@@ -7,11 +7,6 @@
     nvm_dir: /home/ec2-user/.nvm
   
   tasks:
-    - name: Install Node.js dependencies
-      ansible.builtin.dnf:
-        name: libatomic
-        state: present
-
     - name: Install nvm and Node.js
       become_user: "{{ nvm_user }}"
       ansible.builtin.shell: |
@@ -26,3 +21,6 @@
         creates: "{{ nvm_dir }}/.nvm_installed"
       environment:
         HOME: "/home/{{ nvm_user }}"
+
+    - name: Clone app repo (placeholder)
+      ansible.builtin.command: uptime

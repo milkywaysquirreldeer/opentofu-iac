@@ -22,6 +22,12 @@ variable "websvc_port" {
   default     = 3000
 }
 
+# Choose an AMI that has Node.js pre-installed
+variable "ec2_ami_id" {
+  type        = string
+  description = "ID of AMI to use for EC2 Instance"
+}
+
 variable "deployer_ssh_pubkey_ec2" {
   type        = string
   description = "Authorized public ssh key for ec2 instance(s)"
