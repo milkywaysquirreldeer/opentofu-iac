@@ -1,0 +1,45 @@
+[Unit]
+Description={{ app_service_description }}
+{% for dep in app_service_after %}
+After={{ dep }}
+{% endfor %}
+{% for dep in app_service_wants %}
+Wants={{ dep }}
+{% endfor %}
+
+[Service]
+Type={{ app_service_type }}
+User={{ app_service_user }}
+Group={{ app_service_group }}
+WorkingDirectory={{ app_service_working_dir }}
+ExecStart={{ app_service_exec_start }} {{ app_service_exec_args }}
+Restart={{ app_service_restart_policy }}
+RestartSec={{ app_service_restart_sec }}
+
+{% if app_service_environment %}
+# Environment variables
+{% for key, value in app_service_environment.items() %}
+Environment="{{ key }}={{ value }}"
+{% endfor %}
+{% endif %}
+
+{% if app_service_exec_start_pre is defined %}
+ExecStartPre={{ app_service_exec_start_pre }}
+{% endif %}
+
+{% if app_service_exec_start_post is defined %}
+ExecStartPost={{ app_service_exec_start_post }}
+{% endif %}
+
+{% if app_service_exec_stop is defined %}
+ExecStop={{ app_service_exec_stop }}
+{% endif %}
+
+{% if app_service_exec_reload is defined %}
+ExecReload={{ app_service_exec_reload }}
+{% endif %}
+
+[Install]
+{% for target in app_service_required_by %}
+WantedBy={{ target }}
+{% endfor %}

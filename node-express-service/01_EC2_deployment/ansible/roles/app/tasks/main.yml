@@ -1,0 +1,95 @@
+---
+# tasks file for app
+- name: Create OS service group
+  ansible.builtin.group:
+    name: "{{ app_os_group }}"
+    state: present
+    system: true
+
+- name: Create OS service account
+  ansible.builtin.user:
+    name: "{{ app_os_user }}"
+    state: present
+    system: true
+    group: "{{ app_os_group }}"
+    create_home: false
+
+- name: Install git
+  ansible.builtin.dnf:
+    name: git
+    state: present
+
+- name: Checkout app src code
+  ansible.builtin.git:
+    repo: "{{ app_src_git_url }}"
+    dest: "{{ app_src_checkout_dir }}"
+    version: "{{ app_src_version }}"
+    depth: 1
+    force: true
+
+- name: Create deploy directory
+  ansible.builtin.file:
+    path: "{{ app_install_to_dir }}"
+    state: directory
+    owner: "{{ app_os_user }}"
+    group: "{{ app_os_group }}"
+    mode: "0755"
+
+- name: Deploy app (files)
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    remote_src: true
+    dest: "{{ app_install_to_dir }}"
+    owner: "{{ app_os_user }}"
+    group: "{{ app_os_group }}"
+    mode: "0644"
+  loop:
+    - "{{ app_install_from_dir }}/package.json"
+    - "{{ app_install_from_dir }}/package-lock.json"
+    - "{{ app_install_from_dir }}/app.js"
+
+- name: Deploy app (directories)
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    remote_src: true
+    dest: "{{ app_install_to_dir }}"
+    owner: "{{ app_os_user }}"
+    group: "{{ app_os_group }}"
+    mode: "0755"
+  loop:
+    - "{{ app_install_from_dir }}/routes"
+
+- name: Clean up install source
+  ansible.builtin.file:
+    path: "{{ app_src_checkout_dir }}"
+    state: absent
+
+- name: Install npm dependencies listed in package.json
+  community.general.npm:
+    path: "{{ app_install_to_dir }}"
+    state: present
+
+- name: Verify correct app directory ownership
+  ansible.builtin.file:
+    path: "{{ app_install_to_dir }}"
+    owner: "{{ app_os_user }}"
+    group: "{{ app_os_group }}"
+    recurse: true
+
+- name: Deploy systemd unit file
+  ansible.builtin.template:
+    src: systemd.service.j2
+    dest: "/etc/systemd/system/{{ app_service_name }}.service"
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd
+    - Restart app service
+
+- name: Enable and start app as service
+  ansible.builtin.systemd_service:
+    name: "{{ app_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
