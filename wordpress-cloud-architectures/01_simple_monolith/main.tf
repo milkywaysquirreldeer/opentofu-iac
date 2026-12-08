@@ -187,6 +187,10 @@ resource "aws_launch_template" "wp" {
     }
   }
 
+  credit_specification {
+    cpu_credits = "standard"
+  }
+
   iam_instance_profile {
     name = aws_iam_instance_profile.wp.name
   }
