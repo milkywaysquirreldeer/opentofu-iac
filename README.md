@@ -9,4 +9,13 @@ It also includes GitHub Actions for automated infrastructure deployment.
 
 ## [Node Express.js Service](./node-express-service/)
 
-This is a web service to be deployed to the web using OpenTofu and GitHub Actions.
+This is a basic Express.js web service to be deployed to the web using OpenTofu, Ansible, and GitHub Actions.
+
+The focus is on the CI/CD pipeline:
+- cloud infrastructure provisioning using OpenTofu
+- app deployment as a systemd service using Ansible
+
+Some important features:
+- A multi-job workflow with the first job passing outputs to the second job
+- GitHub Actions environments / secrets
+- GitHub Actions OIDC-based authentication to the cloud provider
