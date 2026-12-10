@@ -1,0 +1,134 @@
+name: 'websvc01-cd'
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    paths-ignore:
+      - .gitignore
+      - README.md
+      - LICENSE
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # required for OIDC-based access
+  id-token: write
+
+# Allow one concurrent deployment
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  opentofu:
+    name: OpenTofu
+    runs-on: ubuntu-slim
+    defaults:
+      run:
+        working-directory: ${{ env.OPENTOFU_IAC_DIR }}
+    environment: websvc-env
+    env:
+      OPENTOFU_IAC_DIR: ${{ vars.IAC_01_BASEDIR }}/opentofu
+    outputs:
+      ec2_public_dns: ${{ steps.tofu-output.outputs.ec2_public_dns }}
+      ec2_instance_id: ${{ steps.tofu-output.outputs.ec2_id }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ secrets.OIDC_ROLE_ARN }}
+        role-session-name: GitHub_to_AWS_via_FederatedOIDC
+        aws-region: ${{ vars.AWS_REGION }}
+
+    - name: Setup OpenTofu
+      uses: opentofu/setup-opentofu@v2
+
+    - name: Tofu Init
+      run: tofu init
+
+    - name: Tofu Format
+      run: tofu fmt -check
+
+    - name: Tofu Plan
+      if: github.ref != 'refs/heads/"main"'
+      run: |
+        tofu plan \
+        -input=false \
+        -var="deployer_ssh_src_ip_cidr=$(curl -s ipconfig.io)/32" \
+        -var="ec2_ami_id=${{ secrets.EC2_AMI_ID }}" \
+        -var="deployer_ssh_pubkey_ec2=${{ secrets.DEPLOYER_SSH_PUBLIC_KEY }}"
+
+      # On push to "main", build or change infrastructure according to Terraform configuration files
+    - name: Tofu Apply
+      id: tofu-apply
+      if: github.ref == 'refs/heads/"main"'
+      run: |
+        tofu apply -auto-approve \
+        -input=false \
+        -var="deployer_ssh_src_ip_cidr=$(curl -s ipconfig.io)/32" \
+        -var="ec2_ami_id=${{ secrets.EC2_AMI_ID }}" \
+        -var="deployer_ssh_pubkey_ec2=${{ secrets.DEPLOYER_SSH_PUBLIC_KEY }}"
+
+    - name: Save Tofu outputs for Ansible
+      id: tofu-output
+      run: |
+        echo "ec2_public_dns=$(tofu output -raw websvc_ec2_public_dns)" >> "$GITHUB_OUTPUT"
+        echo "ec2_id=$(tofu output -raw websvc_ec2_instance_id)" >> "$GITHUB_OUTPUT"
+
+  ansible:
+    name: Ansible
+    if: github.ref == 'refs/heads/"main"'
+    needs: opentofu
+    runs-on: ubuntu-slim
+    defaults:
+      run:
+        working-directory: ${{ env.ANSIBLE_IAC_DIR }}
+    environment: websvc-env
+    env:
+      ANSIBLE_IAC_DIR: ${{ vars.IAC_01_BASEDIR }}/ansible
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ secrets.OIDC_ROLE_ARN }}
+        role-session-name: GitHub_to_AWS_via_FederatedOIDC
+        aws-region: ${{ vars.AWS_REGION }}
+
+    - name: Setup SSH agent
+      uses: webfactory/ssh-agent@v0.10.0
+      with:
+        ssh-private-key: ${{ secrets.DEPLOYER_SSH_PRIVATE_KEY }}
+
+    - name: Setup Ansible
+      run: |
+        python3 -m pip install ${{ vars.PIP_ANSIBLE_PKG }}
+        ansible-galaxy collection install community.general
+
+    - name: Generate Ansible inventory
+      env:
+        opentofu_ec2_dns: ${{ needs.opentofu.outputs.ec2_public_dns }}
+      run: ./files/generate-inventory-cicd.sh
+
+    - name: Wait until EC2 instance is ready
+      env:
+        EC2_ID: ${{ needs.opentofu.outputs.ec2_instance_id }}
+      run: |
+        echo "Waiting for EC2 instance-status-ok for instance ${EC2_ID}..."
+        timeout --preserve-status 600s aws ec2 wait instance-status-ok --instance-ids=${EC2_ID}
+
+    - name: Configure EC2 instance using Ansible playbook
+      run: ansible-playbook node_service.yml --user=ec2-user -i $HOME/ansible/inventory

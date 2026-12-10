@@ -127,11 +127,18 @@ module "websvc_web_security_group" {
       prefix_list_id = data.aws_ec2_managed_prefix_list.instance_connect.id
       description    = "SSH from instance connect prefix list"
     }
-    ssh-from-deployer = {
+
+    # The permissive ingress rule below is for SSH from a GitHub-hosted Actions
+    # runner, whose traffic can originate from any of a large pool of CIDR
+    # ranges (see https://api.github.com/meta).
+    # In a production environment / private repository, a self-hosted Actions
+    # runner could be used to provide a more predictable "deployer" source IP
+    # address.
+    ssh-from-anywhere = {
       from_port   = 22
       ip_protocol = "tcp"
-      cidr_ipv4   = var.deployer_ssh_src_ip_cidr
-      description = "SSH from deployer"
+      cidr_ipv4   = "0.0.0.0/0"
+      description = "SSH from ALL"
     }
     all-SG = {
       ip_protocol                  = "-1"
