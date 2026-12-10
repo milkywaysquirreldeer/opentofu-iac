@@ -10,6 +10,8 @@ on:
       - README.md
       - LICENSE
   pull_request:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -58,7 +60,6 @@ jobs:
       run: tofu fmt -check
 
     - name: Tofu Plan
-      if: github.ref != 'refs/heads/"main"'
       run: |
         tofu plan \
         -input=false \
@@ -66,10 +67,12 @@ jobs:
         -var="ec2_ami_id=${{ secrets.EC2_AMI_ID }}" \
         -var="deployer_ssh_pubkey_ec2=${{ secrets.DEPLOYER_SSH_PUBLIC_KEY }}"
 
-      # On push to "main", build or change infrastructure according to Terraform configuration files
+      # On push or merge to "main", build or change infrastructure according to Terraform configuration files
     - name: Tofu Apply
       id: tofu-apply
-      if: github.ref == 'refs/heads/"main"'
+      if: |
+        (github.ref == 'refs/heads/"main"' && github.event_name == 'push') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
       run: |
         tofu apply -auto-approve \
         -input=false \
@@ -79,14 +82,18 @@ jobs:
 
     - name: Save Tofu outputs for Ansible
       id: tofu-output
-      if: github.ref == 'refs/heads/"main"'
+      if: |
+        (github.ref == 'refs/heads/"main"' && github.event_name == 'push') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
       run: |
         echo "ec2_public_dns=$(tofu output -raw websvc_ec2_public_dns)" >> "$GITHUB_OUTPUT"
         echo "ec2_id=$(tofu output -raw websvc_ec2_instance_id)" >> "$GITHUB_OUTPUT"
 
   ansible:
     name: Ansible
-    if: github.ref == 'refs/heads/"main"'
+    if: |
+      (github.ref == 'refs/heads/"main"' && github.event_name == 'push') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
     needs: opentofu
     runs-on: ubuntu-slim
     defaults:
