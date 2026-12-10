@@ -79,6 +79,7 @@ jobs:
 
     - name: Save Tofu outputs for Ansible
       id: tofu-output
+      if: github.ref == 'refs/heads/"main"'
       run: |
         echo "ec2_public_dns=$(tofu output -raw websvc_ec2_public_dns)" >> "$GITHUB_OUTPUT"
         echo "ec2_id=$(tofu output -raw websvc_ec2_instance_id)" >> "$GITHUB_OUTPUT"
