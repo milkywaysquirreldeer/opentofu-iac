@@ -1,0 +1,10 @@
+---
+# handlers file for app
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Restart app service
+  ansible.builtin.systemd_service:
+    name: "{{ app_service_name }}.service"
+    state: restarted

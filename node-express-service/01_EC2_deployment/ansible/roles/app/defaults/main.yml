@@ -1,0 +1,25 @@
+---
+# defaults file for app
+app_install_from_dir: "{{ app_src_checkout_dir }}/node-express-service"
+app_install_to_dir: "/opt/app"
+app_os_group: node
+app_os_user: node
+app_service_name: node-app
+app_service_description: Node.js express example service
+app_service_after:
+  - network.target
+app_service_wants: []
+app_service_type: simple
+app_service_user: node
+app_service_group: node
+app_service_working_dir: /opt/app
+app_service_exec_start: "node app.js"
+app_service_exec_args: ""
+app_service_restart_policy: on-failure
+app_service_restart_sec: 5
+app_service_environment: {}
+app_service_required_by:
+  - default.target
+app_src_checkout_dir: /tmp/checkout
+app_src_git_url: https://github.com/milkywaysquirreldeer/opentofu-iac
+app_src_version: feat/node-service
