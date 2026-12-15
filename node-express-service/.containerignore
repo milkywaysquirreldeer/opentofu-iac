@@ -1,0 +1,7 @@
+01_EC2_deployment
+.env
+.git
+.gitignore
+eslint.config.mjs
+node_modules
+README.md
