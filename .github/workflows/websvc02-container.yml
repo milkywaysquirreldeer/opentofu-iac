@@ -1,0 +1,65 @@
+name: Container build / publish
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    paths-ignore:
+      - .gitignore
+      - README.md
+      - LICENSE
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-west-2
+  IMAGE_NAME: websvc
+
+permissions:
+  contents: read
+  # required for OIDC-based access to provider
+  id-token: write
+
+# Allow one concurrent deployment
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: websvc-env
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Build the container image
+      run: |
+        podman build -f ./node-express-service/Containerfile \
+        -t ${{ secrets.ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+    - name: Configure AWS credentials
+      if: |
+        (github.ref == 'refs/heads/"main"' && github.event_name == 'push') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ secrets.OIDC_ROLE_ARN }}
+        role-session-name: GitHub_to_AWS_via_FederatedOIDC
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Login to Amazon ECR
+      if: |
+        (github.ref == 'refs/heads/"main"' && github.event_name == 'push') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+      uses: aws-actions/amazon-ecr-login@v2
+
+    - name: Push to ECR
+      if: |
+        (github.ref == 'refs/heads/"main"' && github.event_name == 'push') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+      run: podman push ${{ secrets.ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ github.sha }}
